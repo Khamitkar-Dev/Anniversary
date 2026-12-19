@@ -193,21 +193,14 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 
 <style>
 #ytbox{position:fixed;left:0;bottom:0;width:200px;height:200px;opacity:.01;pointer-events:none;z-index:-1;overflow:hidden}
-#entry{position:fixed;inset:0;z-index:55;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;padding:24px;font-family:Inter,system-ui,sans-serif}
-#entry.on{display:flex;animation:enIn .5s ease-out}
-#entry.out{animation:enOut .6s ease-in forwards}
-#entry.him{background:radial-gradient(circle at 50% 40%,#3a3a3a,#000 70%)}
-#entry.her{background:radial-gradient(circle at 50% 40%,#ff2e63,#3b0018 75%)}
-#entryK{font-weight:700;opacity:.8;letter-spacing:.04em}
-#entryT{font:800 clamp(38px,11vw,80px)/1 Unbounded,sans-serif;margin:12px 0 8px;animation:slam .7s cubic-bezier(.2,1.6,.4,1) .35s both}
-#entryS{opacity:.75}
-#entry::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#fff3,transparent);transform:translateX(-100%);animation:sweep 1.4s .3s ease-out}
-@keyframes enIn{from{opacity:0}}@keyframes enOut{to{opacity:0;transform:scale(1.08)}}
-@keyframes slam{from{opacity:0;transform:scale(2.4);filter:blur(6px)}}
-@keyframes sweep{to{transform:translateX(100%)}}
+#tr{position:fixed;inset:0;z-index:65;pointer-events:none;opacity:0;transition:opacity .6s ease;background:radial-gradient(circle at 50% 50%,#2a0a16ee,#000f 75%);display:flex;align-items:center;justify-content:center;gap:6px}
+#tr.on{opacity:1;pointer-events:auto}
+#tr i{width:6px;height:28px;border-radius:3px;background:#ff7aa8;animation:eq .8s ease-in-out infinite;transform-origin:bottom}
+#tr i:nth-child(2){animation-delay:.15s;background:#ffd60a}#tr i:nth-child(3){animation-delay:.3s;background:#1ed760}#tr i:nth-child(4){animation-delay:.45s;background:#3a86ff}#tr i:nth-child(5){animation-delay:.6s}
+@keyframes eq{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1.2)}}
 </style>
 <div id="ytbox"></div>
-<section id="entry" aria-live="polite"><div id="entryK"></div><div id="entryT"></div><div id="entryS"></div></section>
+<div id="tr" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 
 <script>
 {
@@ -236,9 +229,9 @@ const set=p=>{$('fill').style.width=p+'%';$('pct').textContent=p+'%'};
 
 // ---- Music: YouTube songs (pre-buffered) + built-in MP3s, smooth crossfade ----
 /* ===== GAANE YAHAN BADLO (start = kitne second se shuru) ===== */
-const YTS={wall:{id:'Q6pglP5Ysac',start:0},him:{id:'TbSIO24KVZI',start:0},her:{id:'vA_784sXxFY',start:0}};
+const YTS={wall:{id:'Q6pglP5Ysac',start:0},him:{id:'VxCW0x3ixZU',start:0},her:{id:'cXkfEFd8dko',start:0}};
 /* ============================================================= */
-const FADE=1500;let muted=false,mCur=null;
+const FADE=1400,FIN=2400,HOLD=700;let muted=false,mCur=null;
 // --- Web Audio voices (bridge ukulele + finale sax) ---
 let AC=null,master=null;const bufs={};
 try{AC=new (window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.connect(AC.destination)}catch(e){}
@@ -251,7 +244,7 @@ function waVoice(k){let src=null,g=null;return{
   ok:()=>!!bufs[k],
   start(){try{if(AC.state!=='running')AC.resume()}catch(_){}
     const t=AC.currentTime;src=AC.createBufferSource();g=AC.createGain();src.buffer=bufs[k];src.loop=true;src.connect(g);g.connect(master);
-    g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(1,t+FADE/1000);src.start(t)},
+    g.gain.setValueAtTime(0.0001,t);g.gain.setValueAtTime(0.0001,t+HOLD/1000);g.gain.exponentialRampToValueAtTime(1,t+(HOLD+FIN)/1000);src.start(t)},
   stop(){if(!src)return;const t=AC.currentTime,s=src,gg=g;src=null;try{gg.gain.cancelScheduledValues(t);gg.gain.setValueAtTime(Math.max(gg.gain.value,0.0001),t);gg.gain.exponentialRampToValueAtTime(0.0001,t+FADE/1000);s.stop(t+FADE/1000+0.05)}catch(_){}}
 }}
 // --- YouTube voices ---
@@ -264,11 +257,11 @@ window.onYouTubeIframeAPIReady=()=>{ytApi=true;
               onStateChange:e=>{if(e.data===0){try{P[k].seekTo(YTS[k].start,true);P[k].playVideo()}catch(_){}}}}})}catch(e){}
   });
 };
-function ytVoice(k){let t=null,vol=0,on=false;const ramp=(to,done)=>{clearInterval(t);const from=vol,n=Math.max(1,FADE/50);let i=0;
+function ytVoice(k){let t=null,h=null,vol=0,on=false;const ramp=(to,done,ms=FADE)=>{clearInterval(t);const from=vol,n=Math.max(1,ms/50);let i=0;
   t=setInterval(()=>{i++;vol=from+(to-from)*i/n;try{P[k].setVolume(Math.round(vol))}catch(_){}if(i>=n){clearInterval(t);done&&done()}},50)};
   return{ok:()=>!!ready[k],
-    start(){on=true;vol=0;try{P[k].setVolume(0);P[k].unMute();if(muted)P[k].mute();P[k].playVideo()}catch(_){}ramp(100)},
-    stop(){on=false;ramp(0,()=>{if(!on)try{P[k].pauseVideo()}catch(_){}})}}}
+    start(){on=true;vol=0;clearTimeout(h);try{P[k].setVolume(0);P[k].unMute();if(muted)P[k].mute();P[k].playVideo()}catch(_){}h=setTimeout(()=>ramp(100,null,FIN),HOLD)},
+    stop(){on=false;clearTimeout(h);ramp(0,()=>{if(!on)try{P[k].pauseVideo()}catch(_){}})}}}
 const V={wall:ytVoice('wall'),him:ytVoice('him'),her:ytVoice('her'),bridge:waVoice('bridge'),fin:waVoice('fin')};
 let pending=null,warmed=false;
 // pre-buffer the YouTube songs on the first tap (Yes), so later switches are instant
@@ -286,13 +279,11 @@ function playTrack(k){
 $('mute').onclick=()=>{muted=!muted;try{master.gain.setTargetAtTime(muted?0:1,AC.currentTime,0.1)}catch(_){}
   Object.values(P).forEach(p=>{try{muted?p.mute():p.unMute()}catch(_){}});$('mute').textContent=muted?'🔇':'🔊'};
 
-// ---- Entry cards (visual + music drop together) ----
-function entry(kind,cb){
-  const c=$('entry');c.className='on '+kind;
-  $('entryK').textContent=kind==='him'?'🎬 Ab hogi entry…':'🎬 Make way… ab hogi entry';
-  $('entryT').textContent=kind==='him'?'Mr. Handsome 😎':'The Queen 👑';
-  $('entryS').textContent=kind==='him'?'(khud ki nazar mein)':'(sach mein)';
-  setTimeout(()=>{c.classList.add('out');setTimeout(()=>{c.className='';cb()},600)},2600);
+// ---- Smooth transition between screens (visual + music together) ----
+function transit(fn){
+  const o=$('tr');o.classList.add('on');
+  setTimeout(()=>{try{fn()}catch(e){}},650);
+  setTimeout(()=>o.classList.remove('on'),1250);
 }
 
 // ---- loading ----
@@ -340,9 +331,7 @@ $('yes').onclick=async()=>{
   no.remove();$('ask-wrap').style.display='none';$('done').style.display='block';
   petals(40);
   await sleep(3800);
-  $('pop').classList.remove('on');$('loader').style.display='none';
-  $('scene').classList.add('on');
-  startWall();
+  transit(()=>{$('pop').classList.remove('on');$('loader').style.display='none';$('scene').classList.add('on');startWall()});
 };
 
 // ---- string lights ----
@@ -428,10 +417,10 @@ function show(i){
 }
 $('tzR').onclick=()=>show(cur+1);$('tzL').onclick=()=>show(cur-1);
 addEventListener('keydown',e=>{if(!$('wr').classList.contains('on'))return;if(e.key==='ArrowRight')show(cur+1);if(e.key==='ArrowLeft')show(cur-1)});
-$('wrClose').onclick=()=>{clearTimeout(timer);$('wr').classList.remove('on');playTrack('wall')};
+$('wrClose').onclick=()=>{clearTimeout(timer);playTrack('wall');transit(()=>$('wr').classList.remove('on'))};
 document.addEventListener('click',e=>{const b=e.target.closest('.wrNext');if(!b)return;e.stopPropagation();
-  if(b.dataset.go==='her'){clearTimeout(timer);$('wr').classList.remove('on');playTrack('her');entry('her',()=>openStory('her'))}
-  else{clearTimeout(timer);$('wr').classList.remove('on');playTrack('bridge');openScratch()}});
+  if(b.dataset.go==='her'){clearTimeout(timer);playTrack('her');transit(()=>openStory('her'))}
+  else{clearTimeout(timer);playTrack('bridge');transit(()=>{$('wr').classList.remove('on');openScratch()})}});
 function openWrapped(){openStory('him')}
 
 // ---- Scratch card: trip ----
@@ -451,11 +440,11 @@ function openScratch(){
   function check(){if(scratched)return;const d=x.getImageData(0,0,cv.width,cv.height).data;let c=0,t=0;for(let i=3;i<d.length;i+=64){t++;if(!d[i])c++}
     if(c/t>.45){scratched=true;cv.style.opacity=0;confetti(80);setTimeout(()=>$('scGo').classList.add('show'),900)}}
 }
-$('scGo').onclick=()=>{$('sc').classList.remove('on');$('money').classList.add('on')};
+$('scGo').onclick=()=>transit(()=>{$('sc').classList.remove('on');$('money').classList.add('on')});
 
 // ---- Money ask ----
-$('payYes').onclick=()=>finale(true);
-$('payNo').onclick=()=>finale(false);
+$('payYes').onclick=()=>{playTrack('fin');transit(()=>finale(true))};
+$('payNo').onclick=()=>{playTrack('fin');transit(()=>finale(false))};
 
 // ---- Finale ----
 function finale(paid){
@@ -487,7 +476,7 @@ more.addEventListener('click',e=>{
   if(Date.now()-lastDodge<450)return;
   if(m<moreLines.length-1){dodge(e);return}
   more.style.transform='';$('more-msg').textContent=moreLines[moreLines.length-1]+' Ye lo…';
-  playTrack('him');setTimeout(()=>entry('him',openWrapped),400);
+  playTrack('him');setTimeout(()=>transit(openWrapped),300);
 });
 }
 </script>

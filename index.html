@@ -185,6 +185,14 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
   <div id="finQ"></div>
 </section>
 
+<style>
+#yt{position:fixed;left:0;bottom:0;width:200px;height:200px;opacity:.01;pointer-events:none;z-index:-1;overflow:hidden}
+#mute{position:fixed;right:12px;bottom:12px;z-index:70;width:48px;height:48px;min-height:48px;padding:0;border-radius:50%;background:#000a;color:#fff;font-size:20px;border:1px solid #fff5;display:none;backdrop-filter:blur(4px)}
+#mute.on{display:block}
+</style>
+<div id="yt"><div id="ytp"></div></div>
+<button id="mute" aria-label="Music on/off">🔊</button>
+
 <script>
 {
 const $=i=>document.getElementById(i);
@@ -209,6 +217,32 @@ const moreLines=["Itna lalach?","Pehle ek kiss, phir milega.","Achha, thoda aur 
 function petals(k){for(let i=0;i<k;i++){const s=document.createElement('span');s.className='petal';s.style.left=Math.random()*100+'vw';s.style.setProperty('--dx',(Math.random()*160-80)+'px');s.style.animationDuration=4+Math.random()*4+'s';s.style.animationDelay=Math.random()*1.5+'s';document.body.appendChild(s);setTimeout(()=>s.remove(),10000)}}
 const set=p=>{$('fill').style.width=p+'%';$('pct').textContent=p+'%'};
 
+
+// ---- Music (YouTube, smooth fade between screens) ----
+/* ===== GAANE YAHAN BADLO ===== */
+const TRACKS={wall:'ruAkolCDbEQ',him:'GpOW8hY3EA0',her:'TbSIO24KVZI',fin:'jWHxqeJbMxs'};
+/* ============================ */
+let yt=null,ytReady=false,curTrack=null,wantTrack=null,vol=0,fadeT=null,muted=false;
+try{const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s)}catch(e){}
+window.onYouTubeIframeAPIReady=()=>{
+  try{yt=new YT.Player('ytp',{width:200,height:200,playerVars:{playsinline:1,controls:0,disablekb:1,rel:0},
+    events:{onReady:()=>{ytReady=true;if(wantTrack){const k=wantTrack;wantTrack=null;curTrack=null;playTrack(k)}},
+            onStateChange:e=>{if(e.data===0){try{yt.seekTo(0,true);yt.playVideo()}catch(_){}}}}})}catch(e){}
+};
+function fadeTo(target,ms,done){
+  clearInterval(fadeT);const start=vol,steps=Math.max(1,Math.round(ms/50));let i=0;
+  fadeT=setInterval(()=>{i++;vol=start+(target-start)*i/steps;try{yt.setVolume(Math.round(vol))}catch(_){}
+    if(i>=steps){clearInterval(fadeT);done&&done()}},50);
+}
+function playTrack(k){
+  if(curTrack===k)return;
+  if(!ytReady||!yt){wantTrack=k;return}
+  const start=()=>{curTrack=k;vol=0;try{yt.setVolume(0);yt.loadVideoById(TRACKS[k]);if(muted)yt.mute()}catch(_){}fadeTo(100,1500)};
+  if(curTrack){fadeTo(0,900,start)}else start();
+  $('mute').classList.add('on');
+}
+$('mute').onclick=()=>{muted=!muted;try{muted?yt.mute():yt.unMute()}catch(_){}$('mute').textContent=muted?'🔇':'🔊'};
+
 // ---- loading ----
 let p=0;
 const t=setInterval(()=>{p+= p<47?3 : p<89?2 : 1;if(p>=99){p=99;set(p);clearInterval(t);stuck();return}set(p)},170);
@@ -224,6 +258,7 @@ let n=0;const no=$('no');
 function flee(e){
   e.preventDefault();
   if(no.dataset.done)return;
+  const now=Date.now();if(now-(flee.last||0)<450)return;flee.last=now;
   const card=no.closest('.card'),cr=card.getBoundingClientRect(),r=no.getBoundingClientRect();
   if(!no.classList.contains('free')){no.classList.add('free');no.style.left=(r.left-cr.left)+'px';no.style.top=(r.top-cr.top)+'px';void no.offsetWidth}
   n++;
@@ -238,7 +273,8 @@ function flee(e){
     return;
   }
   const cx=r.left-cr.left,cy=r.top-cr.top,w=cr.width-r.width-12,hh=cr.height-r.height-12;
-  let x,y,k=0;do{x=12+Math.random()*(w-12);y=12+Math.random()*(hh-12)}while(Math.abs(x-cx)<80&&Math.abs(y-cy)<50&&k++<30);
+  const yb=$('yes').getBoundingClientRect(),yx=yb.left-cr.left,yy=yb.top-cr.top;
+  let x,y,k=0;do{x=12+Math.random()*(w-12);y=12+Math.random()*(hh-12)}while(((Math.abs(x-cx)<80&&Math.abs(y-cy)<50)||(x<yx+yb.width+10&&x+r.width>yx-10&&y<yy+yb.height+10&&y+r.height>yy-10))&&k++<60);
   no.style.left=x+'px';no.style.top=y+'px';
   $('q').textContent=noLines[(n-1)%noLines.length];
   $('yes').style.transform='scale('+(1+n*.1)+')';
@@ -247,6 +283,8 @@ function flee(e){
 no.addEventListener('touchstart',flee,{passive:false});
 
 $('yes').onclick=async()=>{
+  if(Date.now()-(flee.last||0)<700)return;
+  playTrack('wall');
   no.remove();$('ask-wrap').style.display='none';$('done').style.display='block';
   petals(40);
   await sleep(3800);
@@ -338,10 +376,10 @@ function show(i){
 }
 $('tzR').onclick=()=>show(cur+1);$('tzL').onclick=()=>show(cur-1);
 addEventListener('keydown',e=>{if(!$('wr').classList.contains('on'))return;if(e.key==='ArrowRight')show(cur+1);if(e.key==='ArrowLeft')show(cur-1)});
-$('wrClose').onclick=()=>{clearTimeout(timer);$('wr').classList.remove('on')};
+$('wrClose').onclick=()=>{clearTimeout(timer);$('wr').classList.remove('on');playTrack('wall')};
 document.addEventListener('click',e=>{const b=e.target.closest('.wrNext');if(!b)return;e.stopPropagation();
-  if(b.dataset.go==='her')openStory('her');
-  else{clearTimeout(timer);$('wr').classList.remove('on');openScratch()}});
+  if(b.dataset.go==='her'){playTrack('her');openStory('her')}
+  else{clearTimeout(timer);$('wr').classList.remove('on');playTrack('wall');openScratch()}});
 function openWrapped(){openStory('him')}
 
 // ---- Scratch card: trip ----
@@ -369,6 +407,7 @@ $('payNo').onclick=()=>finale(false);
 
 // ---- Finale ----
 function finale(paid){
+  playTrack('fin');
   $('money').classList.remove('on');$('fin').classList.add('on');
   $('finMsg').innerHTML=paid
     ?'Sachchi?! 😍 Ab toh pakka pyaar hai. Kharcha tumhara, selfies meri 📸😂'
@@ -382,18 +421,21 @@ function confetti(k){const cols=['#1ed760','#ff2e63','#ffd60a','#3a86ff','#f037a
 
 // ---- naughty Want more ----
 let m=0;const more=$('more');
+let lastDodge=0;
 const dodge=e=>{
   if(m>=moreLines.length-1)return;
   e.preventDefault();e.stopImmediatePropagation();
+  const now=Date.now();if(now-lastDodge<450)return;lastDodge=now;
   more.style.transform=`translate(${(Math.random()<.5?-1:1)*(50+Math.random()*60)}px,${Math.random()*8}px) rotate(${(Math.random()-.5)*8}deg)`;
   $('more-msg').textContent=moreLines[m++];
 };
 ['pointerenter','pointerdown'].forEach(ev=>more.addEventListener(ev,dodge));
 more.addEventListener('touchstart',dodge,{passive:false});
 more.addEventListener('click',e=>{
+  if(Date.now()-lastDodge<450)return;
   if(m<moreLines.length-1){dodge(e);return}
   more.style.transform='';$('more-msg').textContent=moreLines[moreLines.length-1]+' Ye lo…';
-  setTimeout(openWrapped,900);
+  playTrack('him');setTimeout(openWrapped,900);
 });
 }
 </script>
